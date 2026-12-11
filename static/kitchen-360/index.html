@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#171512">
+<title>جولة المطبخ 360°</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#171512;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}#stage{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;touch-action:none}.head{position:fixed;top:14px;right:14px;left:14px;display:flex;justify-content:center;pointer-events:none}.head span,.hint,.controls{background:#171512bb;border:1px solid #d6b36b55;backdrop-filter:blur(10px);box-shadow:0 6px 24px #0005}.head span{padding:10px 16px;border-radius:14px;font-weight:700}.hint{position:fixed;bottom:88px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:8px 13px;border-radius:20px;font-size:12px;color:#f5e8ce}.controls{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:8px;padding:8px;border-radius:16px}button{border:1px solid #d6b36b66;background:#29251f;color:#fff;border-radius:11px;padding:10px 14px;min-width:44px;font-size:16px}button:active{background:#51432b}#status{position:fixed;inset:0;display:grid;place-items:center;background:#171512;color:#f5e8ce;padding:24px;text-align:center}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="head"><span>مطبخ البيت — جولة بانورامية 360°</span></div>
+<div class="hint">اسحب للتدوير • قرّب بإصبعين أو عجلة الفأرة</div>
+<div class="controls">
+<button id="left" aria-label="دوران يسار">↶</button><button id="minus" aria-label="تصغير">−</button><button id="reset">إعادة</button><button id="plus" aria-label="تكبير">+</button><button id="right" aria-label="دوران يمين">↷</button><button id="full">⛶</button>
+</div>
+<div id="status">جارٍ تحميل المشهد البانورامي…</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const stage=document.querySelector('#stage'), status=document.querySelector('#status');
+try{
+ const raw=await fetch('./panorama.b64').then(r=>{if(!r.ok)throw Error('image');return r.text()});
+ const binary=atob(raw.trim()), bytes=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+ const blob=new Blob([bytes],{type:'image/jpeg'}), url=URL.createObjectURL(blob);
+ const texture=await new THREE.TextureLoader().loadAsync(url);URL.revokeObjectURL(url);
+ texture.colorSpace=THREE.SRGBColorSpace;
+ const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,1100);
+ camera.position.set(0,0,0.1);
+ const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;stage.appendChild(renderer.domElement);
+ const sphere=new THREE.Mesh(new THREE.SphereGeometry(500,80,60),new THREE.MeshBasicMaterial({map:texture,side:THREE.BackSide}));scene.add(sphere);
+ let lon=0,lat=0,down=false,x0=0,y0=0,lon0=0,lat0=0,dist=75;
+ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ function draw(){requestAnimationFrame(draw);lat=clamp(lat,-85,85);camera.fov=dist;camera.updateProjectionMatrix();const phi=THREE.MathUtils.degToRad(90-lat),theta=THREE.MathUtils.degToRad(lon);camera.lookAt(500*Math.sin(phi)*Math.cos(theta),500*Math.cos(phi),500*Math.sin(phi)*Math.sin(theta));renderer.render(scene,camera)}draw();
+ const el=renderer.domElement;
+ el.addEventListener('pointerdown',e=>{down=true;x0=e.clientX;y0=e.clientY;lon0=lon;lat0=lat;el.setPointerCapture(e.pointerId)});
+ el.addEventListener('pointermove',e=>{if(!down)return;lon=lon0+(x0-e.clientX)*.12;lat=lat0+(e.clientY-y0)*.12});
+ el.addEventListener('pointerup',()=>down=false);el.addEventListener('pointercancel',()=>down=false);
+ el.addEventListener('wheel',e=>{dist=clamp(dist+e.deltaY*.035,38,100)},{passive:true});
+ document.querySelector('#plus').onclick=()=>dist=clamp(dist-5,38,100);
+ document.querySelector('#minus').onclick=()=>dist=clamp(dist+5,38,100);
+ document.querySelector('#left').onclick=()=>lon-=18;document.querySelector('#right').onclick=()=>lon+=18;
+ document.querySelector('#reset').onclick=()=>{lon=0;lat=0;dist=75};
+ document.querySelector('#full').onclick=()=>document.documentElement.requestFullscreen?.();
+ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2))});
+ status.remove();
+}catch(e){status.textContent='تعذّر تحميل الجولة. تحقق من اتصال الإنترنت ثم أعد فتح الصفحة.';console.error(e)}
+</script>
+</body></html>
